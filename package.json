@@ -1,0 +1,14 @@
+{
+  "name": "meross-plug-controller",
+  "version": "1.0.0",
+  "description": "Control a Meross smart plug via web interface",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.5",
+    "express": "^4.19.2",
+    "meross-cloud": "^3.1.2"
+  }
+}

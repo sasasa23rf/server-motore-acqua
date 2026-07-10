@@ -1,0 +1,120 @@
+require('dotenv').config();
+const express = require('express');
+const MerossCloud = require('meross-cloud');
+const path = require('path');
+
+const app = express();
+const port = 3000;
+
+// Configura l'app per servire file statici dalla cartella "public"
+app.use(express.static(path.join(__dirname, 'public')));
+app.use(express.json());
+
+// Inizializza il client Meross
+const OFF_RETRY_INTERVAL_MS = 5000;
+
+const meross = new MerossCloud({
+    email: process.env.MEROSS_EMAIL,
+    password: process.env.MEROSS_PASSWORD,
+    logger: console.log,
+    timeout: 2500 // Imposta il timeout a 2.5s (la libreria lo raddoppia a 5s per MQTT)
+});
+
+let smartPlug = null;
+
+// Ascolta l'evento quando un dispositivo è pronto
+meross.on('deviceInitialized', (deviceId, deviceDef, device) => {
+    const model = deviceDef.type || deviceDef.deviceType || 'sconosciuto';
+    console.log(`Dispositivo inizializzato: ${deviceId}`);
+    console.log(`Nome del dispositivo: ${deviceDef.devName}, Modello: ${model}`);
+    
+    // Controlla se il dispositivo è una presa (inizia con mss)
+    if (!smartPlug && model.startsWith('mss')) {
+        smartPlug = device;
+        console.log(`✅ Presa intelligente pronta per l'uso: ${deviceDef.devName}`);
+    }
+});
+
+meross.on('error', (err, deviceId) => {
+    console.error(`❌ Errore Meross (Dispositivo ${deviceId}):`, err);
+});
+
+// Connettiti al cloud Meross
+console.log('Connessione al cloud Meross in corso...');
+meross.connect();
+
+// Funzione helper per trasformare i comandi Meross in Promise
+function setPlugState(device, state) {
+    return new Promise((resolve, reject) => {
+        const callback = (err, res) => {
+            if (err) return reject(err);
+            resolve(res);
+        };
+
+        if (typeof device.controlToggleX === 'function') {
+            // Le prese con più canali usano controlToggleX (canale 0 di solito)
+            device.controlToggleX(0, state, callback);
+        } else if (typeof device.controlToggle === 'function') {
+            // Alcune prese singole vecchie usano controlToggle (senza canale)
+            device.controlToggle(state, callback);
+        } else {
+            reject(new Error('Metodo di controllo non supportato da questo dispositivo.'));
+        }
+    });
+}
+
+async function turnOffWithRetry(device) {
+    let attempt = 1;
+    while (true) {
+        try {
+            console.log(`⏳ Tentativo ${attempt} di spegnimento della presa...`);
+            await setPlugState(device, false);
+            console.log('✅ Spegnimento confermato dal dispositivo.');
+            return { success: true, attempt };
+        } catch (err) {
+            console.warn(`⚠️ Il tentativo ${attempt} di spegnimento non ha ricevuto conferma:`, err.message || err);
+            await new Promise(resolve => setTimeout(resolve, OFF_RETRY_INTERVAL_MS));
+            attempt++;
+        }
+    }
+}
+
+// API endpoint per accendere la presa per 1 minuto
+app.post('/api/turn-on', async (req, res) => {
+    if (!smartPlug) {
+        return res.status(503).json({ success: false, message: 'La presa intelligente non è ancora connessa o non è stata trovata.' });
+    }
+
+    try {
+        console.log('⚡ Accensione della presa in corso...');
+        
+        // Esegue il comando e attende la risposta reale dal dispositivo
+        await setPlugState(smartPlug, true);
+
+        console.log('✅ Presa accesa. Si spegnerà automaticamente tra 1 minuto.');
+
+        // Imposta il timer di 1 minuto (60000 millisecondi) per spegnerla
+        setTimeout(async () => {
+            console.log('⏳ 1 minuto trascorso. Spegnimento della presa in corso...');
+            const result = await turnOffWithRetry(smartPlug);
+            if (result.success) {
+                console.log(`✅ Presa spenta correttamente al tentativo ${result.attempt}.`);
+            } else {
+                console.error(`❌ Errore durante lo spegnimento della presa dopo ${result.attempt} tentativi:`, result.error);
+            }
+        }, 60000);
+
+        res.json({ success: true, message: 'Motore acceso! Si spegnerà tra 1 minuto.' });
+    } catch (err) {
+        console.error('❌ Errore durante l\'accensione della presa:', err.message || err);
+        res.status(503).json({ 
+            success: false, 
+            message: '⚠️ ERRORE: Il motore non ha risposto al comando! Problemi al motore, contatta Salvo.' 
+        });
+    }
+});
+
+app.listen(port, () => {
+    console.log(`🚀 Server web avviato con successo all'indirizzo http://localhost:${port}`);
+    console.log(`Apri questo indirizzo nel tuo browser per utilizzare l'app.`);
+});
