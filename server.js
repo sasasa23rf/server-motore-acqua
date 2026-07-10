@@ -12,6 +12,14 @@ app.use(cors());
 app.use(express.static(path.join(__dirname, 'public')));
 app.use(express.json());
 
+app.get('/api/ping', (req, res) => {
+    res.json({
+        success: true,
+        ready: !!smartPlug,
+        message: smartPlug ? 'Server attivo e presa pronta.' : 'Server attivo, presa intelligente non pronta.'
+    });
+});
+
 // Inizializza il client Meross
 const OFF_RETRY_INTERVAL_MS = 5000;
 
