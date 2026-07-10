@@ -7,8 +7,17 @@ const path = require('path');
 const app = express();
 const port = process.env.PORT || 3000;
 
-// Configura l'app per servire file statici dalla cartella "public"
-app.use(cors());
+// Configura CORS per permettere richieste da qualsiasi origine (frontend esterno)
+// In produzione puoi restringere a: origin: 'https://tuo-sito.netlify.app'
+app.use(cors({
+    origin: '*',
+    methods: ['GET', 'POST', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization']
+}));
+
+// Gestisce esplicitamente il preflight OPTIONS per tutte le route API
+app.options('*', cors());
+
 app.use(express.static(path.join(__dirname, 'public')));
 app.use(express.json());
 
@@ -51,7 +60,20 @@ meross.on('error', (err, deviceId) => {
 
 // Connettiti al cloud Meross
 console.log('Connessione al cloud Meross in corso...');
-meross.connect();
+console.log(`Email: ${process.env.MEROSS_EMAIL ? 'configurata ✅' : 'MANCANTE ❌'}`);
+console.log(`Password: ${process.env.MEROSS_PASSWORD ? 'configurata ✅' : 'MANCANTE ❌'}`);
+
+try {
+    meross.connect((err) => {
+        if (err) {
+            console.error('❌ Errore durante la connessione a Meross Cloud:', err);
+        } else {
+            console.log('✅ Connesso a Meross Cloud con successo.');
+        }
+    });
+} catch (e) {
+    console.error('❌ Eccezione durante meross.connect():', e);
+}
 
 // Funzione helper per trasformare i comandi Meross in Promise
 function setPlugState(device, state) {
