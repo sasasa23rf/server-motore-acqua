@@ -123,20 +123,20 @@ app.post('/api/turn-on', async (req, res) => {
         // Esegue il comando e attende la risposta reale dal dispositivo
         await setPlugState(smartPlug, true);
 
-        console.log('✅ Presa accesa. Si spegnerà automaticamente tra 80 secondi.');
+        console.log('✅ Presa accesa. Si spegnerà automaticamente tra 30 secondi.');
 
-        // Imposta il timer di 80 secondi (80000 millisecondi) per spegnerla
+        // Imposta il timer di 30 secondi (30000 millisecondi) per spegnerla
         setTimeout(async () => {
-            console.log('⏳ 80 secondi trascorsi. Spegnimento della presa in corso...');
+            console.log('⏳ 30 secondi trascorsi. Spegnimento della presa in corso...');
             const result = await turnOffWithRetry(smartPlug);
             if (result.success) {
                 console.log(`✅ Presa spenta correttamente al tentativo ${result.attempt}.`);
             } else {
                 console.error(`❌ Errore durante lo spegnimento della presa dopo ${result.attempt} tentativi:`, result.error);
             }
-        }, 80000);
+        }, 30000);
 
-        res.json({ success: true, message: 'Motore acceso! Si spegnerà tra 80 secondi.' });
+        res.json({ success: true, message: 'Motore acceso! Si spegnerà tra 30 secondi.' });
     } catch (err) {
         console.error('❌ Errore durante l\'accensione della presa:', err.message || err);
         res.status(503).json({ 
