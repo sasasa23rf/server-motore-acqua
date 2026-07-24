@@ -146,6 +146,22 @@ app.post('/api/turn-on', async (req, res) => {
     }
 });
 
+// =========================================================
+// GESTIONE GLOBALE DEGLI ERRORI (PREVIENE I CRASH DEL SERVER)
+// =========================================================
+
+// Intercetta gli errori imprevisti che non sono racchiusi in un try/catch
+process.on('uncaughtException', (err) => {
+    console.error('❌ Eccezione fatale intercettata (il server rimane acceso):', err.message || err);
+});
+
+// Intercetta le Promise fallite (es. timeout di rete verso Meross) non gestite
+process.on('unhandledRejection', (reason, promise) => {
+    console.error('❌ Promise Rejection non gestita (il server rimane acceso):', reason);
+});
+
+// =========================================================
+
 app.listen(port, () => {
     console.log(`🚀 Server web avviato con successo all'indirizzo http://localhost:${port}`);
     console.log(`Apri questo indirizzo nel tuo browser per utilizzare l'app.`);
